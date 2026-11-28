@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ficha del plan de retiro</title>
+<meta name="robots" content="noindex">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--fondo:#f4f6f9;--tarjeta:#fff;--tinta:#1d2733;--suave:#5f6b7a;--borde:#dde3ea;--azul:#1F4E78;--celeste:#2E75B6;--verde:#548235;--teal:#0E7C86;--violeta:#7030A0;--gris:#7f7f7f;--rojo:#C00000;--ok:#2e7d32}
+*{box-sizing:border-box}
+body{margin:0;font-family:Segoe UI,Roboto,Arial,sans-serif;background:var(--fondo);color:var(--tinta);font-size:16px}
+header{background:var(--azul);color:#fff;padding:16px 22px}
+header h1{margin:0;font-size:24px}
+header .sub{margin-top:6px;display:flex;gap:10px;flex-wrap:wrap}
+.chip{background:rgba(255,255,255,.16);border-radius:16px;padding:4px 12px;font-size:14px}
+nav{display:flex;gap:4px;padding:10px 16px 0;background:#e8edf3;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+nav button{border:0;background:transparent;padding:10px 16px;font-size:15px;border-radius:8px 8px 0 0;cursor:pointer;color:var(--suave);font-weight:600}
+nav button.on{background:var(--tarjeta);color:var(--azul)}
+main{padding:18px 22px;max-width:1500px;margin:0 auto}
+section{display:none}section.on{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.card{background:var(--tarjeta);border:1px solid var(--borde);border-radius:12px;padding:14px 16px}
+.card h3{margin:0 0 8px;font-size:16px;color:var(--azul)}
+.fila{display:flex;justify-content:space-between;padding:3px 0;font-size:15px}
+.fila b{font-variant-numeric:tabular-nums}
+.big{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+.pos{color:var(--ok)}.neg{color:var(--rojo)}
+.caja{background:var(--tarjeta);border:1px solid var(--borde);border-radius:12px;padding:14px 16px;margin-top:14px}
+.caja h2{margin:0 0 4px;font-size:18px}.caja .nota{color:var(--suave);font-size:13px;margin-bottom:8px}
+.lienzo{position:relative;height:420px}
+ul.claro{margin:6px 0 0 18px;padding:0}ul.claro li{margin:4px 0}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--borde);padding:6px 8px;text-align:right}
+th{background:#eef2f7;position:sticky;top:44px;color:var(--azul)}td:first-child,th:first-child{text-align:left}
+tr.hito td{background:#e2efda;font-weight:700}
+.tabla{max-height:640px;overflow:auto}
+.barra{height:22px;border-radius:5px;display:flex;align-items:center;padding-left:8px;color:#fff;font-size:13px;font-weight:600;white-space:nowrap}
+.slider{display:flex;align-items:center;gap:12px;margin:6px 0 10px}
+.slider input{flex:1}
+.aviso{background:#fff8e1;border:1px solid #f0d58a;border-radius:10px;padding:10px 14px;margin-top:14px;font-size:14px}
+</style>
+</head>
+<body>
+<header><h1 id="titulo">Ficha del plan de retiro</h1><div class="sub" id="chips"></div></header>
+<nav id="tabs"></nav>
+<main>
+<section id="t-resumen"></section>
+<section id="t-ingresos"><div class="caja"><h2>Lo que te pagan y lo que sale, por mes</h2><div class="nota" id="n-ing"></div><div class="lienzo"><canvas id="g-ing"></canvas></div></div></section>
+<section id="t-capital"><div class="caja"><h2>Tu capital total, en dólares de hoy</h2><div class="nota" id="n-cap"></div><div class="lienzo"><canvas id="g-cap"></canvas></div></div></section>
+<section id="t-donde"><div class="caja"><h2>Dónde está tu plata</h2><div class="nota">Capital a fin de cada año, en reales de hoy, por inversión.</div><div class="lienzo"><canvas id="g-donde"></canvas></div></div>
+<div class="caja"><h2>Foto de un año</h2><div class="slider"><span>Año</span><input type="range" id="sl"><b id="sl-v"></b></div><div id="foto"></div></div></section>
+<section id="t-estr"></section>
+<section id="t-tabla"><div class="caja"><h2>Año por año</h2><div class="nota">Por mes, en reales de hoy; el capital, en dólares de hoy. En verde, los años clave.</div><div class="tabla" id="tabla"></div></div></section>
+</main>
+<script>
+const H=new URLSearchParams(location.hash.slice(1));
+const num=s=>Number(String(s).replace(',','.'))||0;
+const persona=H.get('p')||'—', estr=H.get('e')||'—', gastos=num(H.get('g')), dolar=num(H.get('u'))/100, ret=num(H.get('r'))||62, jed=num(H.get('j'))||65;
+const pct=(H.get('s')||'').split(';').map(x=>num(x)/100);
+const C=['anio','edad','pagan','gastos','aportes','sobra','capusd','rentas','intereses','fii','jub','c35','c40','cedu','cipca','cdeb','ccra','cusa','cfii','csel'];
+const F=(H.get('y')||'').split(';').filter(Boolean).map(r=>{const v=r.split(',').map(num);const o={};C.forEach((k,i)=>o[k]=v[i]||0);return o;});
+const fmt=n=>Math.round(n).toLocaleString('es-AR');
+const mil=n=>Math.abs(n)>=1e6?(n/1e6).toLocaleString('es-AR',{maximumFractionDigits:2})+' M':fmt(n);
+const anios=F.map(f=>f.anio);
+document.getElementById('titulo').textContent='Plan de retiro de '+persona;
+document.getElementById('chips').innerHTML=[`Estrategia: ${estr}`,`Gastos desde los ${ret}: R$ ${fmt(gastos)} por mes`,`Dólar: R$ ${dolar.toLocaleString('es-AR')}`,`Todo en plata de hoy, sin impuestos`].map(t=>`<span class="chip">${t}</span>`).join('');
+const TABS=[['resumen','Resumen'],['ingresos','Ingresos y gastos'],['capital','Tu capital'],['donde','Dónde está tu plata'],['estr','La estrategia'],['tabla','Año por año']];
+const nav=document.getElementById('tabs');
+TABS.forEach(([id,t],i)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>ver(id);b.id='b-'+id;nav.appendChild(b);});
+const hechos={};
+function ver(id){TABS.forEach(([k])=>{document.getElementById('t-'+k).classList.toggle('on',k===id);document.getElementById('b-'+k).classList.toggle('on',k===id);});if(!hechos[id]){hechos[id]=1;(DIB[id]||(()=>{}))();}}
+if(!F.length){document.querySelector('main').innerHTML='<div class="aviso">No llegaron los datos. Abrí esta ficha desde la celda G2 de la hoja «Año por año».</div>';}
+const porEdad=e=>F.find(f=>f.edad===e);
+// línea vertical al pasar el mouse (cruz)
+const cruz={id:'cruz',afterDraw(ch){const a=ch.tooltip&&ch.tooltip._active;if(!a||!a.length)return;const x=a[0].element.x,y=ch.chartArea;const c=ch.ctx;c.save();c.strokeStyle='#555';c.setLineDash([4,4]);c.beginPath();c.moveTo(x,y.top);c.lineTo(x,y.bottom);c.stroke();c.restore();}};
+const ejes=(unidad)=>({x:{title:{display:true,text:'Año (y tu edad)'},ticks:{autoSkip:true,maxRotation:0,callback:(v,i)=>`${anios[i]} (${F[i].edad})`}},y:{title:{display:true,text:unidad},ticks:{callback:v=>mil(v)}}});
+const opc=(unidad,extra={})=>Object.assign({responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom'},tooltip:{callbacks:{title:it=>`Año ${anios[it[0].dataIndex]} · ${F[it[0].dataIndex].edad} años`,label:c=>`${c.dataset.label}: ${unidad.startsWith('US')?'US$':'R$'} ${fmt(c.raw)}`}}},scales:ejes(unidad)},extra);
+const DIB={
+resumen(){
+  const hitos=[[ret,'Dejás de trabajar'],[jed,'Jubilación'],[67,'Empieza la Renda+ 2040'],[85,'A los 85'],[90,'A los 90']].filter((h,i,a)=>a.findIndex(x=>x[0]===h[0])===i);
+  let h='<div class="grid">';
+  hitos.forEach(([e,t])=>{const f=porEdad(e);if(!f)return;h+=`<div class="card"><h3>${e} años · ${f.anio}</h3><div style="color:var(--suave);font-size:13px">${t}</div>
+  <div class="fila"><span>Te pagan por mes</span><b>R$ ${fmt(f.pagan)}</b></div>
+  <div class="fila"><span>Gastos y aportes</span><b class="neg">R$ ${fmt(f.gastos+f.aportes)}</b></div>
+  <div class="fila"><span>Te sobra por mes</span><b class="${f.sobra>=0?'pos':'neg'}">R$ ${fmt(f.sobra)}</b></div>
+  <div class="fila"><span>Tu capital</span><b>US$ ${mil(f.capusd)}</b></div></div>`;});
+  h+='</div>';
+  const f62=porEdad(ret),f90=porEdad(90);
+  const falta=F.filter(f=>f.edad>=ret&&f.sobra<0);
+  h+=`<div class="caja"><h2>En pocas palabras</h2><ul class="claro">
+  <li>Hasta los ${ret} no tocás nada: todo lo que pagan las inversiones se reinvierte en el FI-Infra.</li>
+  ${f62?`<li>A los ${ret} te pagan <b>R$ ${fmt(f62.pagan)}</b> por mes y, después de tus gastos y aportes, te ${f62.sobra>=0?'sobran':'faltan'} <b>R$ ${fmt(Math.abs(f62.sobra))}</b>.</li>`:''}
+  ${f90?`<li>A los 90 tenés <b>US$ ${mil(f90.capusd)}</b> de capital y te sobran <b>R$ ${fmt(f90.sobra)}</b> por mes.</li>`:''}
+  <li>${falta.length?`<span class="neg">Ojo: en ${falta.length} año(s) desde los ${ret} lo que te pagan no alcanza (${falta.map(f=>f.edad).join(', ')} años); la diferencia sale del FI-Infra.</span>`:'<span class="pos">Desde que dejás de trabajar, lo que te pagan cubre tus gastos todos los años.</span>'}</li>
+  </ul></div><div class="aviso">Es una proyección con las tasas del 13/11/2026 e inflación de 4,5 % por año. No es asesoramiento financiero: son números para decidir.</div>`;
+  document.getElementById('t-resumen').innerHTML=h;
+},
+ingresos(){
+  document.getElementById('n-ing').textContent=`De ${anios[0]} a ${anios[anios.length-1]}. Barras: lo que te pagan, por origen. Línea roja: gastos y aportes. Antes de los ${ret}, lo que te pagan se reinvierte.`;
+  new Chart(document.getElementById('g-ing'),{type:'bar',data:{labels:anios,datasets:[
+   {label:'Rentas del Tesouro (Renda+ y Educa+)',data:F.map(f=>f.rentas),backgroundColor:'#1F4E78',stack:'a',order:1},
+   {label:'Intereses (IPCA+, Debêntures, CRA o CRI, EE.UU.)',data:F.map(f=>f.intereses),backgroundColor:'#548235',stack:'a',order:1},
+   {label:'Fondo FI-Infra',data:F.map(f=>f.fii),backgroundColor:'#7030A0',stack:'a',order:1},
+   {label:'Jubilación',data:F.map(f=>f.jub),backgroundColor:'#a6a6a6',stack:'a',order:1},
+   {type:'line',label:'Gastos y aportes',data:F.map(f=>f.gastos+f.aportes),borderColor:'#C00000',backgroundColor:'#C00000',borderWidth:2,pointRadius:0,stepped:true,order:0,borderWidth:3}
+  ]},options:opc('R$ por mes (de hoy)',{scales:Object.assign(ejes('R$ por mes (de hoy)'),{x:Object.assign(ejes('').x,{stacked:true}),y:Object.assign(ejes('R$ por mes (de hoy)').y,{stacked:true})})}),plugins:[cruz]});
+},
+capital(){
+  document.getElementById('n-cap').textContent=`De ${anios[0]} a ${anios[anios.length-1]}, a fin de cada año. Pasá el mouse para ver el valor.`;
+  new Chart(document.getElementById('g-cap'),{type:'line',data:{labels:anios,datasets:[{label:'Capital total (US$ de hoy)',data:F.map(f=>f.capusd),borderColor:'#1F4E78',backgroundColor:'rgba(31,78,120,.12)',fill:true,pointRadius:0,borderWidth:2}]},options:opc('US$ (de hoy)'),plugins:[cruz]});
+},
+donde(){
+  const S=[['c35','Renda+ 2035','#1F4E78'],['c40','Renda+ 2040','#4f7fae'],['cedu','Educa+ 2035','#8fb3d9'],['cipca','IPCA+ 2060','#2E75B6'],['cdeb','Debêntures','#548235'],['ccra','CRA o CRI','#8bb174'],['cusa','EE.UU. (TIPS)','#0E7C86'],['cfii','FI-Infra','#7030A0'],['csel','Reserva (Selic)','#a6a6a6']];
+  new Chart(document.getElementById('g-donde'),{type:'bar',data:{labels:anios,datasets:S.map(([k,t,c])=>({label:t,data:F.map(f=>f[k]),backgroundColor:c,stack:'a',order:1}))},options:opc('R$ (de hoy)',{scales:Object.assign(ejes('R$ (de hoy)'),{x:Object.assign(ejes('').x,{stacked:true}),y:Object.assign(ejes('R$ (de hoy)').y,{stacked:true})})}),plugins:[cruz]});
+  const sl=document.getElementById('sl');sl.min=0;sl.max=F.length-1;sl.value=Math.max(0,F.findIndex(f=>f.edad===ret));
+  const foto=()=>{const f=F[sl.value];document.getElementById('sl-v').textContent=`${f.anio} (${f.edad} años)`;const tot=S.reduce((a,[k])=>a+f[k],0)||1;
+   document.getElementById('foto').innerHTML=S.filter(([k])=>f[k]>0.5).sort((a,b)=>f[b[0]]-f[a[0]]).map(([k,t,c])=>`<div class="fila"><span style="width:170px">${t}</span><div style="flex:1;margin:0 10px"><div class="barra" style="width:${Math.max(2,f[k]/tot*100)}%;background:${c}">${Math.round(f[k]/tot*100)} %</div></div><b>R$ ${fmt(f[k])}</b></div>`).join('')+`<div class="fila" style="border-top:1px solid var(--borde);margin-top:6px;padding-top:6px"><span>Total</span><b>R$ ${fmt(tot)} · US$ ${fmt(f.capusd)}</b></div>`;};
+  sl.oninput=foto;foto();
+},
+estr(){
+  const N=['Tesouro Educa+ 2035','Renda+ 2040 (aparte)','Tesouro IPCA+ 2060','Debêntures incentivadas','CRA o CRI','Tesoro de EE.UU. (TIPS)','Fondo FI-Infra'],CC=['#8fb3d9','#4f7fae','#2E75B6','#548235','#8bb174','#0E7C86','#7030A0'];
+  const D={'1':['Piso + crecimiento','Un piso de rentas del Gobierno (Educa+ y Renda+) que cubre tus gastos desde los 62 sin depender de empresas, y el resto en bonos que pagan intereses y conservan el capital. Es el equilibrio entre cobrar bien y no gastar el capital.'],
+   '2':['Más renta del Gobierno','Más plata en Educa+ y Renda+ 2040: cobrás más por mes y todo garantizado por el Gobierno, pero esas rentas se van gastando el capital y se terminan a los 20 años (el Educa+, a los 5).'],
+   '3':['Más capital','Casi todo en bonos que pagan intereses y en el FI-Infra: cobrás un poco menos al principio, pero el capital queda entero y sigue creciendo. Depende más de empresas: hay que repartir entre muchas.']};
+  const d=D[(estr||'1')[0]]||D['1'];
+  let h=`<div class="caja"><h2>${estr}</h2><p>${d[1]}</p><div class="nota">Cómo se reparte cada capital que entra, después de completar la reserva en Tesouro Selic. El Educa+ solo se compra hasta 2034 y la Renda+ 2040 hasta 2039; después, esa parte va al FI-Infra.</div>`;
+  N.forEach((n,i)=>{const p=pct[i]||0;h+=`<div class="fila"><span style="width:220px">${n}</span><div style="flex:1;margin:0 10px"><div class="barra" style="width:${Math.max(1,p*100)}%;background:${CC[i]}">${p>0?Math.round(p*100)+' %':''}</div></div><b>${Math.round(p*100)} %</b></div>`;});
+  h+=`</div><div class="grid" style="margin-top:14px">`+Object.entries(D).map(([k,[t,x]])=>`<div class="card" style="${k===(estr||'1')[0]?'border:2px solid var(--azul)':''}"><h3>${k}. ${t}</h3><div style="font-size:14px">${x}</div></div>`).join('')+`</div>`;
+  document.getElementById('t-estr').innerHTML=h;
+},
+tabla(){
+  let h='<table><thead><tr><th>Año</th><th>Edad</th><th>Te pagan</th><th>Gastos</th><th>Aportes</th><th>Te sobra</th><th>Rentas</th><th>Intereses</th><th>FI-Infra</th><th>Jubilación</th><th>Capital US$</th></tr></thead><tbody>';
+  F.forEach(f=>{const hit=[ret,jed,67].includes(f.edad);h+=`<tr class="${hit?'hito':''}"><td>${f.anio}</td><td>${f.edad}</td><td>${fmt(f.pagan)}</td><td class="neg">${f.gastos?fmt(f.gastos):''}</td><td class="neg">${f.aportes?fmt(f.aportes):''}</td><td class="${f.sobra<0?'neg':''}">${f.sobra?fmt(f.sobra):''}</td><td>${fmt(f.rentas)}</td><td>${fmt(f.intereses)}</td><td>${fmt(f.fii)}</td><td>${f.jub?fmt(f.jub):''}</td><td>${fmt(f.capusd)}</td></tr>`;});
+  document.getElementById('tabla').innerHTML=h+'</tbody></table>';
+}};
+if(F.length) ver('resumen');
+</script>
+</body>
+</html>
